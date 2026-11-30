@@ -9,7 +9,13 @@ import java.net.URL
 
 /** Núcleo de IA: conversa com contexto (texto) e análise de imagens, via API da Groq (formato OpenAI). */
 object Brain {
-    private const val ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
+    private const val BASE = "https://api.groq.com/openai/v1"
+
+    private class ModelRejected(val detail: String) : Exception(detail)
+
+    // Modelos que funcionaram nesta sessão depois que o escolhido nas configurações foi recusado.
+    @Volatile private var chatOverride: String? = null
+    @Volatile private var visionOverride: String? = null
 
     private const val SYSTEM = """Você é o J.A.R.V.I.S., assistente pessoal inteligente, educado, calmo e extremamente eficiente.
 Responda sempre em português brasileiro, de forma natural e elegante, tratando o usuário por "senhor".
@@ -27,7 +33,7 @@ Não identifique pessoas pelo rosto; descreva apenas o que é visível. Se a ima
     suspend fun ask(key: String, model: String): String = withContext(Dispatchers.IO) {
         val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", SYSTEM))
         addHistory(msgs, 16)
-        call(key, model, msgs, 350)
+        withModelFallback(key, vision = false, chosen = model) { m -> call(key, m, msgs, 350) }
     }
 
     /** Analisa uma foto (JPEG em base64) com uma pergunta, mantendo um pouco do contexto anterior. */
@@ -43,8 +49,49 @@ Não identifique pessoas pelo rosto; descreva apenas o que é visível. Se a ima
                     )
                 )
             msgs.put(JSONObject().put("role", "user").put("content", content))
-            call(key, model, msgs, 700)
+            withModelFallback(key, vision = true, chosen = model) { m -> call(key, m, msgs, 700) }
         }
+
+    /** Tenta o modelo escolhido; se a Groq o recusar, consulta a lista de modelos e tenta outro automaticamente. */
+    private fun withModelFallback(key: String, vision: Boolean, chosen: String, run: (String) -> String): String {
+        val first = (if (vision) visionOverride else chatOverride) ?: chosen
+        try {
+            return run(first)
+        } catch (e: ModelRejected) {
+            val alt = pickModel(key, vision, exclude = first)
+                ?: error("A Groq não aceitou o modelo \"$first\" e não achei outro disponível, senhor. Detalhe: ${e.detail.take(140)}")
+            try {
+                val out = run(alt)
+                if (vision) visionOverride = alt else chatOverride = alt
+                return out
+            } catch (e2: ModelRejected) {
+                error("A Groq recusou o pedido, senhor. Modelos testados: $first e $alt. Detalhe: ${e2.detail.take(140)}")
+            }
+        }
+    }
+
+    private fun pickModel(key: String, vision: Boolean, exclude: String): String? {
+        val ids = try { listModels(key) } catch (_: Exception) { return null }.filter { it != exclude }
+        val prefs = if (vision)
+            listOf("meta-llama/llama-4-scout-17b-16e-instruct", "meta-llama/llama-4-maverick-17b-128e-instruct", "qwen/qwen3.6-27b", "qwen/qwen3.8-27b")
+        else
+            listOf("llama-3.3-70b-versatile", "openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.1-8b-instant", "qwen/qwen3-32b", "moonshotai/kimi-k2-instruct-0905")
+        prefs.firstOrNull { it in ids }?.let { return it }
+        val skip = Regex("whisper|guard|tts|orpheus|embed|safeguard|playai|distil-whisper", RegexOption.IGNORE_CASE)
+        return if (vision) ids.firstOrNull { Regex("scout|maverick|vision|qwen3\\.\\d|-vl", RegexOption.IGNORE_CASE).containsMatchIn(it) && !skip.containsMatchIn(it) }
+        else ids.firstOrNull { !skip.containsMatchIn(it) }
+    }
+
+    private fun listModels(key: String): List<String> {
+        val c = (URL("$BASE/models").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000; readTimeout = 20000
+            setRequestProperty("Authorization", "Bearer $key")
+        }
+        val txt = c.inputStream.bufferedReader().use { it.readText() }
+        c.disconnect()
+        val arr = JSONObject(txt).getJSONArray("data")
+        return (0 until arr.length()).map { arr.getJSONObject(it).getString("id") }
+    }
 
     private fun addHistory(msgs: JSONArray, n: Int) {
         JarvisBus.messages.value.takeLast(n).forEach {
@@ -64,7 +111,7 @@ Não identifique pessoas pelo rosto; descreva apenas o que é visível. Se a ima
             .put("temperature", 0.5)
             .put("max_tokens", maxTokens)
 
-        val c = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
+        val c = (URL("$BASE/chat/completions").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15000
             readTimeout = 45000
@@ -81,7 +128,7 @@ Não identifique pessoas pelo rosto; descreva apenas o que é visível. Se a ima
         when {
             code == 401 -> error("A chave da Groq foi recusada, senhor. Verifique-a no painel.")
             code == 429 -> error("O limite gratuito da Groq foi atingido por agora, senhor. Tente novamente em instantes.")
-            code == 404 || code == 400 -> error("A Groq não aceitou o modelo \"$model\", senhor. Troque o modelo no painel. Detalhe: ${txt.take(160)}")
+            code == 404 || code == 400 -> throw ModelRejected(txt)
             code !in 200..299 -> error("A Groq respondeu com o erro $code, senhor.")
         }
         val out = JSONObject(txt).getJSONArray("choices").getJSONObject(0)
