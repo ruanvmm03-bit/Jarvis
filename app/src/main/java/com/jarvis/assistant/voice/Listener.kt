@@ -2,12 +2,16 @@ package com.jarvis.assistant.voice
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
-/** Reconhecimento de fala (pt-BR) usado SOMENTE depois da palavra de ativação. Chamar na thread principal. */
+/**
+ * Reconhecimento de fala (pt-BR) usado SOMENTE depois da palavra de ativação. Chamar na thread principal.
+ * Silencia os "bipes" de microfone ligando/desligando do reconhecedor do Google durante a escuta.
+ */
 class Listener(
     private val ctx: Context,
     private val onLevel: (Float) -> Unit,
@@ -16,6 +20,26 @@ class Listener(
 ) {
     private var rec: SpeechRecognizer? = null
     private var done = false
+    private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val mutedStreams = mutableListOf<Int>()
+
+    private fun muteBeeps() {
+        for (s in intArrayOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM)) {
+            try {
+                if (!am.isStreamMute(s)) {
+                    am.adjustStreamVolume(s, AudioManager.ADJUST_MUTE, 0)
+                    mutedStreams.add(s)
+                }
+            } catch (_: Exception) { /* ex.: modo Não Perturbe não deixa alterar */ }
+        }
+    }
+
+    private fun unmuteBeeps() {
+        for (s in mutedStreams) {
+            try { am.adjustStreamVolume(s, AudioManager.ADJUST_UNMUTE, 0) } catch (_: Exception) {}
+        }
+        mutedStreams.clear()
+    }
 
     fun start() {
         if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { onFail(-1); return }
@@ -49,6 +73,7 @@ class Listener(
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
         }
+        muteBeeps()
         r.startListening(i)
     }
 
@@ -57,5 +82,6 @@ class Listener(
     private fun release() {
         rec?.let { try { it.cancel(); it.destroy() } catch (_: Exception) {} }
         rec = null
+        unmuteBeeps()
     }
 }
