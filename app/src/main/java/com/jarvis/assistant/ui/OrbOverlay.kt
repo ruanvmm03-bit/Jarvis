@@ -85,7 +85,7 @@ class OrbOverlay(private val ctx: Context, private val cb: Callbacks) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START; x = posX; y = posY }
+        ).apply { gravity = Gravity.TOP or Gravity.START; this.x = posX; this.y = posY }
 
         r.setOnTouchListener(DragTouch(p))
         wm.addView(r, p)
