@@ -101,7 +101,6 @@ fun JarvisApp() {
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
 
     var groq by remember { mutableStateOf(prefs.groqKey) }
-    var pico by remember { mutableStateOf(prefs.picoKey) }
     var idleOrb by remember { mutableStateOf(prefs.idleOrb) }
 
     val stateLabel = when (state) {
@@ -169,14 +168,13 @@ fun JarvisApp() {
                     Section("Chaves de acesso") {
                         Text("Groq (cérebro do JARVIS, gratuita):", color = Soft, fontSize = 12.sp)
                         OutlinedTextField(groq, { groq = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                        Text("Picovoice AccessKey (palavra JARVIS, gratuita para uso pessoal):", color = Soft, fontSize = 12.sp)
-                        OutlinedTextField(pico, { pico = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                        Text("Palavra \"JARVIS\": reconhecimento offline (Vosk), sem chave nem conta.", color = Soft, fontSize = 12.sp)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Switch(idleOrb, { idleOrb = it })
                             Text("  Manter esfera pequena visível em espera", fontSize = 13.sp)
                         }
                         Button(onClick = {
-                            prefs.groqKey = groq; prefs.picoKey = pico; prefs.idleOrb = idleOrb
+                            prefs.groqKey = groq; prefs.idleOrb = idleOrb
                             JarvisBus.notice.value = null
                             if (running) { JarvisService.stop(ctx); JarvisService.start(ctx) }
                         }) { Text("Salvar") }
