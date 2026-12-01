@@ -110,16 +110,14 @@ class JarvisService : Service() {
     }
 
     private fun startWake() {
-        val key = prefs.picoKey
-        if (key.isBlank()) {
-            JarvisBus.notice.value = "Informe a chave da Picovoice para ativar a palavra JARVIS. O botão \"Falar agora\" e o toque na esfera funcionam sem ela."
-            return
-        }
         try {
-            val w = WakeWord(this, key, 0.7f) { main.post { if (!inConversation) begin(greet = true) } }
+            val w = WakeWord(
+                this,
+                onStatus = { msg -> main.post { JarvisBus.notice.value = msg } },
+                onWake = { main.post { if (!inConversation) begin(greet = true) } }
+            )
             w.start()
             wake = w
-            JarvisBus.notice.value = null
         } catch (e: Exception) {
             wake = null
             JarvisBus.notice.value = "Palavra-chave indisponível: ${e.message}"
