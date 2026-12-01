@@ -1,7 +1,7 @@
 # J.A.R.V.I.S. Mobile — Etapa 1 (núcleo, voz e esfera holográfica)
 
 ## O que funciona nesta etapa
-- Palavra "JARVIS" em segundo plano (Picovoice Porcupine, processada no aparelho, sem enviar áudio).
+- Palavra "JARVIS" em segundo plano (Vosk, reconhecimento offline no aparelho, sem chave nem conta; baixa um modelo de ~30 MB na primeira vez).
 - Esfera holográfica 3D flutuante sobre outros apps, com os 6 estados, arrastável (toque = falar, toque longo = painel, ✕ = fechar).
 - Conversa por voz em pt-BR: escuta (Google), pensa (Groq, com contexto das últimas mensagens), fala (TTS do Android).
 - Visão: câmera dentro do app (CameraX); ao tocar em "Analisar" tira UMA foto, manda à IA de visão da Groq (gratuita) e o JARVIS fala a análise. A foto não é salva. O modelo de visão é editável no painel (os modelos da Groq mudam; se der erro de modelo, troque pelo atual na documentação "Images and Vision" da Groq).
@@ -11,9 +11,8 @@
 Abrir apps, ligações, WhatsApp/SMS, Spotify, YouTube, leitura de notificações, histórico salvo em disco (Room),
 chaves no Keystore, modo econômico x disponibilidade máxima. O JARVIS avisa isso se você pedir.
 
-## Chaves necessárias (ambas gratuitas)
+## Chave necessária (gratuita)
 1. Groq: console.groq.com -> API Keys.
-2. Picovoice: console.picovoice.ai -> AccessKey (plano gratuito pessoal; confira os termos).
 
 ## Gerar o APK sem instalar nada (GitHub Actions)
 1. Crie um repositório no GitHub e envie todo o conteúdo desta pasta.
